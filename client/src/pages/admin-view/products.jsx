@@ -1,0 +1,168 @@
+import ProductImageUpload from "@/components/admin-view/image-upload";
+import AdminProductTile from "@/components/admin-view/product-tile";
+import CommonForm from "@/components/common/form";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useToast } from "@/components/ui/use-toast";
+import { addProductFormElements } from "@/config";
+import {
+  addNewProduct,
+  deleteProduct,
+  editProduct,
+  fetchAllProducts,
+} from "@/store/admin/products-slice";
+import { Fragment, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+
+const initialFormData = {
+  image: null,
+  title: "",
+  description: "",
+  category: "",
+  brand: "",
+  price: "",
+  salePrice: "",
+  totalStock: "",
+  averageReview: 0,
+};
+
+function AdminProducts() {
+  const [openCreateProductsDialog, setOpenCreateProductsDialog] = useState(false);
+  const [formData, setFormData] = useState(initialFormData);
+  const [imageFile, setImageFile] = useState(null);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState("");
+  const [imageLoadingState, setImageLoadingState] = useState(false);
+  const [currentEditedId, setCurrentEditedId] = useState(null);
+
+  const { productList } = useSelector((state) => state.adminProducts);
+  const dispatch = useDispatch();
+  const { toast } = useToast();
+
+  // Form submit handler
+  const onSubmit = (event) => {
+    event.preventDefault();
+
+    const productData = {
+      ...formData,
+      image: uploadedImageUrl, // store only the filename
+    };
+
+    if (currentEditedId !== null) {
+      dispatch(editProduct({ id: currentEditedId, formData: productData })).then((data) => {
+        if (data?.payload?.success) {
+          dispatch(fetchAllProducts());
+          resetForm();
+        }
+      });
+    } else {
+      dispatch(addNewProduct(productData)).then((data) => {
+        if (data?.payload?.success) {
+          dispatch(fetchAllProducts());
+          resetForm();
+          toast({ title: "Product added successfully" });
+        }
+      });
+    }
+  };
+
+  // Delete product
+  const handleDelete = (productId) => {
+    dispatch(deleteProduct(productId)).then((data) => {
+      if (data?.payload?.success) dispatch(fetchAllProducts());
+    });
+  };
+
+  // Reset form and states
+  const resetForm = () => {
+    setFormData(initialFormData);
+    setUploadedImageUrl("");
+    setImageFile(null);
+    setCurrentEditedId(null);
+    setOpenCreateProductsDialog(false);
+  };
+
+  // Form validation
+  const isFormValid = () =>
+    Object.keys(formData)
+      .filter((key) => key !== "averageReview")
+      .every((key) => formData[key] !== "");
+
+  // Load products
+  useEffect(() => {
+    dispatch(fetchAllProducts());
+  }, [dispatch]);
+
+  // Preload image for edit
+  useEffect(() => {
+    if (currentEditedId !== null) {
+      const product = productList.find((p) => p.id === currentEditedId);
+      if (product?.image) {
+        // Set uploadedImageUrl to just the filename
+        const filename = product.image.split("/").pop();
+        setUploadedImageUrl(filename);
+      }
+    }
+  }, [currentEditedId, productList]);
+
+  return (
+    <Fragment>
+      <div className="mb-5 w-full flex justify-end">
+        <Button onClick={() => setOpenCreateProductsDialog(true)}>Add New Product</Button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {productList?.map((product) => (
+          <AdminProductTile
+            key={product.id}
+            setFormData={setFormData}
+            setOpenCreateProductsDialog={setOpenCreateProductsDialog}
+            setCurrentEditedId={setCurrentEditedId}
+            product={product}
+            handleDelete={handleDelete}
+          />
+        ))}
+      </div>
+
+      <Sheet
+        open={openCreateProductsDialog}
+        onOpenChange={() => resetForm()}
+      >
+        <SheetContent side="right" className="overflow-auto">
+          <SheetHeader>
+            <SheetTitle>
+              {currentEditedId !== null ? "Edit Product" : "Add New Product"}
+            </SheetTitle>
+          </SheetHeader>
+
+          <ProductImageUpload
+            imageFile={imageFile}
+            setImageFile={setImageFile}
+            uploadedImageUrl={uploadedImageUrl}
+            setUploadedImageUrl={setUploadedImageUrl}
+            setImageLoadingState={setImageLoadingState}
+            imageLoadingState={imageLoadingState}
+            isEditMode={currentEditedId !== null}
+          />
+
+          <div className="py-6">
+            <CommonForm
+              onSubmit={onSubmit}
+              formData={formData}
+              setFormData={setFormData}
+              buttonText={currentEditedId !== null ? "Edit" : "Add"}
+              formControls={addProductFormElements}
+              isBtnDisabled={!isFormValid()}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+    </Fragment>
+  );
+}
+
+export default AdminProducts;
